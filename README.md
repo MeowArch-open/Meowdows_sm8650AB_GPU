@@ -4,7 +4,7 @@ Adreno 750 shader compiler and WDDM graphics stack for Windows on ARM.
 
 ## Redmi K80 · zorn
 
-G280 combines the Adreno 750 WDDM miniport, D3D11 user-mode driver, display controller and panel mode handling. See `gpu-next/dwm/kmd`, `gpu280/display.asl` and `gpu280/zg280.inf`. Numeric directories contain the resolved source includes for this build. Keep their relative paths. ACPI ID ZRN0280 and the matching firmware GPU handoff are required.
+G280 combines the Adreno 750 WDDM miniport, D3D11 user-mode driver, display controller and panel mode handling. See `src/dwm/kmd`, `driver/display.asl` and `driver/zg280.inf`. The current build groups display scheduling, GPU memory, power, UBWC and firmware interfaces by function under `src/`. ACPI ID ZRN0280 and the matching firmware GPU handoff are required.
 
 With the compiler dependencies below plus Vulkan headers, qemu-aarch64-static and aarch64-linux-gnu-objcopy, run `bash build.sh` for the driver and QEMU submission checks. Run `bash build.sh /path/to/mesa-25.3.6.tar.xz --fetch` for all four unsigned components and the INF in `build/package`. The driver and compiler service must be version matched. The [Vulkan ICD](https://github.com/MeowArch-open/Meowdows_sm8650AB_Vulkan/tree/zorn) is a separate project.
 
@@ -12,7 +12,7 @@ The integrated path uses GPU command submission and display planes. Driver and m
 
 ## Shared code
 
-The common code under `gpu-next/dwm` builds the DXBC translation library, Mesa IR3 compiler and Windows compiler service. `gpu-next/pe178/out/packets.inc` is the pinned text table used by the command encoder. The WDDM miniport and user-mode DDI share the panel limits and boot handoff, so their matching sources live together on the device branch.
+The common code under `src/dwm` builds the DXBC translation library, Mesa IR3 compiler and Windows compiler service. `src/pm4/packets.inc` is the pinned text table used by the command encoder. The WDDM miniport and user-mode DDI share the panel limits and boot handoff, so their matching sources live together on the device branch.
 
 ### Build the compiler on Linux
 
@@ -24,7 +24,7 @@ export ZORN_SHADER_CACHE="$HOME/.cache/meowdows/shader"
 bash shaders.sh /path/to/mesa-25.3.6.tar.xz --fetch
 ```
 
-`--fetch` downloads pinned vkd3d and MinGW runtime sources or packages. Omit it when the cache is populated. The outputs are under `gpu-next/dwm/out/windows/aarch64`. Mesa, vkd3d and the toolchain retain their own licenses. See the Mesa patch, checksum checks and vkd3d COPYING file produced by the build.
+`--fetch` downloads pinned vkd3d and MinGW runtime sources or packages. Omit it when the cache is populated. The outputs are under `src/dwm/out/windows/aarch64`. Mesa, vkd3d and the toolchain retain their own licenses. See the Mesa patch, checksum checks and vkd3d COPYING file produced by the build.
 
 ### Windows cross-build
 
