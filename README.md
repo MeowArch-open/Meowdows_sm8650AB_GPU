@@ -2,9 +2,13 @@
 
 Adreno 750 shader compiler and WDDM graphics stack for Windows on ARM.
 
-**[Redmi K80 · zorn](https://github.com/MeowArch-open/Meowdows_sm8650AB_GPU/tree/zorn)** · [All branches](https://github.com/MeowArch-open/Meowdows_sm8650AB_GPU/branches)
+## Redmi K80 · zorn
 
-Use `git switch zorn` after cloning to get the complete device checkout. The branch includes its shared sources.
+G280 combines the Adreno 750 WDDM miniport, D3D11 user-mode driver, display controller and panel mode handling. See `gpu-next/dwm/kmd`, `gpu280/display.asl` and `gpu280/zg280.inf`. Numeric directories contain the resolved source includes for this build. Keep their relative paths. ACPI ID ZRN0280 and the matching firmware GPU handoff are required.
+
+With the compiler dependencies below plus Vulkan headers, qemu-aarch64-static and aarch64-linux-gnu-objcopy, run `bash build.sh` for the driver and QEMU submission checks. Run `bash build.sh /path/to/mesa-25.3.6.tar.xz --fetch` for all four unsigned components and the INF in `build/package`. The driver and compiler service must be version matched. The [Vulkan ICD](https://github.com/MeowArch-open/Meowdows_sm8650AB_Vulkan/tree/zorn) is a separate project.
+
+The integrated path uses GPU command submission and display planes. Driver and mock tests alone do not establish zero-copy presentation for all applications. This export contains no phone captures or firmware image.
 
 ## Shared code
 
@@ -21,5 +25,9 @@ bash shaders.sh /path/to/mesa-25.3.6.tar.xz --fetch
 ```
 
 `--fetch` downloads pinned vkd3d and MinGW runtime sources or packages. Omit it when the cache is populated. The outputs are under `gpu-next/dwm/out/windows/aarch64`. Mesa, vkd3d and the toolchain retain their own licenses. See the Mesa patch, checksum checks and vkd3d COPYING file produced by the build.
+
+### Windows cross-build
+
+Use a case-sensitive Linux checkout, Bash, Python 3, Clang with clang-cl, LLD, llvm-dlltool and the Windows SDK/WDK 10.0.26100.0 ARM64. Point `WDK_ROOT` and `ZORN_WDK` at the kit directory containing Include and Lib. The scripts default to `/tmp/zwdk/c`. KMDF targets additionally use the 1.15 headers and ARM64 libraries. The helper applications use MinGW headers from `/usr/x86_64-w64-mingw32/include`. ASL checks require iasl.
 
 This repository distributes source only. The build does not sign, install or flash anything. Hardware testing and signing require a separate deployment environment.

@@ -1,0 +1,33 @@
+        Device (ZDIS)
+        {
+            Name (_HID, "ZRN0280")
+            Name (_UID, 0x02)
+            Name (_CLS, Package (3) { 0x03, Zero, Zero })
+            Name (_CCA, Zero)
+            Name (_CRS, ResourceTemplate ()
+            {
+                Memory32Fixed (ReadWrite, 0xFC400000, 0x01194000)
+                Memory32Fixed (ReadWrite, 0x0AE36000, 0x1000)
+                Memory32Fixed (ReadWrite, 0x0AE94000, 0x1000)
+                Memory32Fixed (ReadWrite, 0x0AE05000, 0x00001000)
+                Memory32Fixed (ReadWrite, 0x0AE07000, 0x00001000)
+                Memory32Fixed (ReadWrite, 0x0AE16000, 0x00001000)
+                Memory32Fixed (ReadWrite, 0x03D00000, 0x00001000)
+                Memory32Fixed (ReadWrite, 0x03D02000, 0x00001000)
+                Memory32Fixed (ReadWrite, 0x03D7E000, 0x00001000)
+                Memory32Fixed (ReadWrite, 0x03D8E000, 0x00001000)
+                Memory32Fixed (ReadWrite, 0x03DA0000, 0x00001000)
+                Memory32Fixed (ReadWrite, 0x03DC0000, 0x00002000)
+                Memory32Fixed (ReadWrite, 0xFE794000, 0x0000E000)
+                Memory32Fixed (ReadOnly, 0x0C22A000, 0x00001000)
+                Memory32Fixed (ReadWrite, 0x0AE09000, 0x00004000)
+                Memory32Fixed (ReadWrite, 0x0AE25000, 0x0000B000)
+                Memory32Fixed (ReadWrite, 0x0AE45000, 0x00002000)
+                Memory32Fixed (ReadOnly, 0x0AF0C000, 0x00001000)
+                Memory32Fixed (ReadWrite, 0x0AF20000, 0x00002000)
+                Memory32Fixed (ReadOnly, 0x0AF00000, 0x00001000)
+                Memory32Fixed (ReadOnly, 0x0AF08000, 0x00001000)
+                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) {332}
+                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) {115}
+            })
+        }

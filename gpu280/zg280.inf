@@ -1,0 +1,74 @@
+[Version]
+Signature="$Windows NT$"
+Class=Display
+ClassGuid={4D36E968-E325-11CE-BFC1-08002BE10318}
+Provider=%Provider%
+CatalogFile=zg280.cat
+DriverVer=12/30/2026,1.0.0.280
+PnpLockdown=1
+
+[Manufacturer]
+%Provider%=Zorn,NTarm64
+
+[Zorn.NTarm64]
+%Name%=Display280,ACPI\ZRN0280
+
+[ControlFlags]
+ExcludeFromSelect=*
+
+[SourceDisksNames]
+1=%Disk%
+
+[SourceDisksFiles]
+ZornDwm280.sys=1
+ZornDX280.dll=1
+ZornIR3.exe=1
+zorn-shader.dll=1
+
+[DestinationDirs]
+Kernel280=12
+User280=11
+Compiler280=11,Zorn280
+
+[Display280.NT]
+FeatureScore=FB
+CopyFiles=Kernel280,User280,Compiler280
+AddReg=UserMode280
+
+[Kernel280]
+ZornDwm280.sys,,,0x4000
+
+[User280]
+ZornDX280.dll,,,0x4000
+
+[Compiler280]
+ZornIR3.exe,,,0x4000
+zorn-shader.dll,,,0x4000
+
+[UserMode280]
+HKR,,UserModeDriverName,0x00010000,ZornDX280.dll,ZornDX280.dll,ZornDX280.dll,ZornDX280.dll
+
+[Display280.NT.Services]
+AddService=ZornDwm280,0x00000002,Miniport
+AddService=ZornIR3,0x00000800,Compiler
+
+[Miniport]
+DisplayName=%Name%
+ServiceType=1
+StartType=3
+ErrorControl=0
+LoadOrderGroup=Video
+ServiceBinary=%12%\ZornDwm280.sys
+
+[Compiler]
+DisplayName="Zorn 179 Adreno compiler"
+ServiceType=0x10
+StartType=2
+ErrorControl=0
+StartName="NT SERVICE\ZornIR3"
+ServiceBinary=%11%\Zorn280\ZornIR3.exe
+
+[Strings]
+Provider="Zorn Lab"
+Name="Zorn Adreno 750 Display 280"
+Disk="Zorn 280 ARM64"
