@@ -1,0 +1,299 @@
+--- a/src/freedreno/common/meson.build
++++ b/src/freedreno/common/meson.build
+@@ -21,8 +21,6 @@
+     'freedreno_dev_info.c',
+     'freedreno_dev_info.h',
+     'freedreno_pm4.h',
+-    'freedreno_rd_output.c',
+-    'freedreno_rd_output.h',
+     'freedreno_uuid.c',
+     'freedreno_uuid.h',
+     'freedreno_guardband.h',
+--- a/src/compiler/isaspec/isaspec_decode_impl.c
++++ b/src/compiler/isaspec/isaspec_decode_impl.c
+@@ -32,6 +32,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include "util/strndup.h"
+ 
+ #include "util/bitset.h"
+ #include "util/compiler.h"
+--- a/src/freedreno/ir3/ir3_disk_cache.c
++++ b/src/freedreno/ir3/ir3_disk_cache.c
+@@ -30,6 +30,9 @@
+ void
+ ir3_disk_cache_init(struct ir3_compiler *compiler)
+ {
++#ifndef ENABLE_SHADER_CACHE
++   compiler->disk_cache = NULL;
++#else
+    if (ir3_shader_debug & IR3_DBG_NOCACHE)
+       return;
+ 
+@@ -55,6 +58,7 @@
+ 
+    uint64_t driver_flags = ir3_shader_debug_hash_key();
+    compiler->disk_cache = disk_cache_create(renderer, timestamp, driver_flags);
++#endif
+ }
+ 
+ void
+--- a/src/freedreno/ir3/ir3_lexer.l
++++ b/src/freedreno/ir3/ir3_lexer.l
+@@ -34,32 +34,38 @@
+ extern void *ir3_parser_dead_ctx;
+ extern char *current_line;
+ 
+-const char *input_buffer = NULL;
+-size_t input_buffer_len = 256;
+-
+-/**
+- * Return up to max_size chars from the current input_buffer.  Reads a new
+- * line into the input_buffer if it is currently empty.
+- */
++/* Read one whole line for the parser's error reporting. */
++static const char *input_buffer;
++static size_t input_buffer_len;
+ static size_t yy_input(char *buf, size_t max_size)
+ {
+-  if (!input_buffer)
+-    current_line = malloc(input_buffer_len);
+-
+-  if (!input_buffer || !strlen(input_buffer)) {
+-    if (getline(&current_line, &input_buffer_len, ir3_yyin) < 0) {
+-      if (ferror(ir3_yyin))
+-        fprintf(stderr, "Could not read input:\n");
+-    } else {
++   if (!input_buffer || !*input_buffer) {
++      size_t n = 0;
++      int c;
++      while ((c = fgetc(ir3_yyin)) != EOF) {
++         if (!current_line || n + 1 >= input_buffer_len) {
++            size_t cap = input_buffer_len ? input_buffer_len * 2 : 256;
++            if (cap <= n + 1)
++               return 0;
++            char *next = realloc(current_line, cap);
++            if (!next)
++               return 0;
++            current_line = next;
++            input_buffer_len = cap;
++         }
++         current_line[n++] = c;
++         if (c == '\n')
++            break;
++      }
++      if (!n)
++         return 0;
++      current_line[n] = 0;
+       input_buffer = current_line;
+-    }
+-  }
+-
+-  size_t to_copy = MIN2(max_size, strlen(input_buffer));
+-  memcpy(buf, input_buffer, to_copy);
+-  input_buffer += to_copy;
+-
+-  return to_copy;
++   }
++   size_t count = MIN2(max_size, strlen(input_buffer));
++   memcpy(buf, input_buffer, count);
++   input_buffer += count;
++   return count;
+ }
+ 
+ #define YY_INPUT(buf, result, max_size) \
+--- a/src/freedreno/ir3/ir3_parser_support.c
++++ b/src/freedreno/ir3/ir3_parser_support.c
+@@ -29,7 +29,8 @@
+ #define IR3_REG_ABS    IR3_REG_FABS
+ #define IR3_REG_NEGATE IR3_REG_FNEG
+ 
+-static pthread_mutex_t ir3_parse_mtx = PTHREAD_MUTEX_INITIALIZER;
++#include "util/simple_mtx.h"
++static simple_mtx_t ir3_parse_mtx = SIMPLE_MTX_INITIALIZER;
+ 
+ static struct ir3_kernel_info *info;
+ static struct ir3_shader_variant *variant;
+@@ -341,7 +342,7 @@
+ struct ir3 *
+ ir3_parse(struct ir3_shader_variant *v, struct ir3_kernel_info *k, FILE *f)
+ {
+-   pthread_mutex_lock(&ir3_parse_mtx);
++   simple_mtx_lock(&ir3_parse_mtx);
+ 
+    ir3_yyset_lineno(1);
+    ir3_yyset_input(f);
+@@ -362,6 +363,6 @@
+    ralloc_free(ir3_parser_dead_ctx);
+ 
+    struct ir3 *ir = variant->ir;
+-   pthread_mutex_unlock(&ir3_parse_mtx);
++   simple_mtx_unlock(&ir3_parse_mtx);
+    return ir;
+ }
+--- a/src/freedreno/ir3/ir3_shader.c
++++ b/src/freedreno/ir3/ir3_shader.c
+@@ -7,6 +7,7 @@
+  */
+ 
+ #include "util/format/u_format.h"
++#include "util/memstream.h"
+ #include "util/u_atomic.h"
+ #include "util/u_math.h"
+ #include "util/u_memory.h"
+@@ -247,9 +248,12 @@
+ disasm_collect(struct ir3_shader_variant *v, uint8_t *mismatch_array,
+                uint32_t *binary_data, uint32_t binary_size)
+ {
++   struct u_memstream ms;
+    char *stream_data = NULL;
+    size_t stream_size = 0;
+-   FILE *stream = open_memstream(&stream_data, &stream_size);
++   if (!u_memstream_open(&ms, &stream_data, &stream_size))
++      return NULL;
++   FILE *stream = u_memstream_get(&ms);
+ 
+    struct disasm_context context = {
+       .stream = stream,
+@@ -267,7 +271,7 @@
+ 
+    ir3_isa_disasm(binary_data, binary_size, stream, &decode_options);
+ 
+-   fclose(stream);
++   u_memstream_close(&ms);
+    return stream_data;
+ }
+ 
+@@ -355,7 +359,10 @@
+     */
+    char *disasm_data = NULL;
+    size_t disasm_size = 0;
+-   FILE *disasm_stream = open_memstream(&disasm_data, &disasm_size);
++   struct u_memstream ms;
++   if (!u_memstream_open(&ms, &disasm_data, &disasm_size))
++      goto fail;
++   FILE *disasm_stream = u_memstream_get(&ms);
+    ir3_shader_disasm(v, v->bin, disasm_stream);
+    fflush(disasm_stream);
+ 
+@@ -366,7 +373,7 @@
+    fseek(disasm_stream, 0, SEEK_SET);
+    rt_v->ir = ir3_parse(rt_v, &info, disasm_stream);
+ 
+-   fclose(disasm_stream);
++   u_memstream_close(&ms);
+    free(disasm_data);
+ 
+    if (!rt_v->ir) {
+@@ -413,9 +420,12 @@
+          ir3_shader_override_path && try_override_shader_variant(v, v->sha1_str);
+ 
+       if (v->disasm_info.write_disasm) {
++         struct u_memstream ms;
+          char *stream_data = NULL;
+          size_t stream_size = 0;
+-         FILE *stream = open_memstream(&stream_data, &stream_size);
++         if (!u_memstream_open(&ms, &stream_data, &stream_size))
++            return;
++         FILE *stream = u_memstream_get(&ms);
+ 
+          fprintf(stream,
+                  "Native code%s for unnamed %s shader %s with sha1 %s:\n",
+@@ -423,7 +433,7 @@
+                  v->name, v->sha1_str);
+          ir3_shader_disasm(v, v->bin, stream);
+ 
+-         fclose(stream);
++         u_memstream_close(&ms);
+ 
+          v->disasm_info.disasm = ralloc_size(v, stream_size + 1);
+          memcpy(v->disasm_info.disasm, stream_data, stream_size);
+@@ -432,9 +442,12 @@
+       }
+ 
+       if (dbg_enabled || shader_overridden) {
++         struct u_memstream ms;
+          char *stream_data = NULL;
+          size_t stream_size = 0;
+-         FILE *stream = open_memstream(&stream_data, &stream_size);
++         if (!u_memstream_open(&ms, &stream_data, &stream_size))
++            return;
++         FILE *stream = u_memstream_get(&ms);
+ 
+          fprintf(stream,
+                  "Native code%s for unnamed %s shader %s with sha1 %s:\n",
+@@ -443,7 +456,7 @@
+          if (v->type == MESA_SHADER_FRAGMENT)
+             fprintf(stream, "SIMD0\n");
+          ir3_shader_disasm(v, v->bin, stream);
+-         fclose(stream);
++         u_memstream_close(&ms);
+ 
+          mesa_log_multiline(MESA_LOG_INFO, stream_data);
+          free(stream_data);
+--- a/src/freedreno/ir3/ir3.h
++++ b/src/freedreno/ir3/ir3.h
+@@ -808,7 +808,7 @@
+ #if MESA_DEBUG
+    return block->serialno;
+ #else
+-   return (uint32_t)(unsigned long)block;
++   return (uint32_t)(uintptr_t)block;
+ #endif
+ }
+ 
+--- a/src/freedreno/ir3/instr-a3xx.h
++++ b/src/freedreno/ir3/instr-a3xx.h
+@@ -6,7 +6,6 @@
+ #ifndef INSTR_A3XX_H_
+ #define INSTR_A3XX_H_
+ 
+-#define PACKED __attribute__((__packed__))
+ 
+ #include <assert.h>
+ #include <stdbool.h>
+--- a/src/freedreno/ir3/ir3_compiler_nir.c
++++ b/src/freedreno/ir3/ir3_compiler_nir.c
+@@ -3586,7 +3586,7 @@
+          sampler = ir3_COV(b, sampler, TYPE_U32, TYPE_U16);
+       } else {
+          sampler = create_immed_typed(b, tex->sampler_index, TYPE_U16);
+-         info.samp_idx = tex->texture_index;
++         info.samp_idx = tex->sampler_index;
+       }
+ 
+       info.samp_tex = ir3_collect(b, texture, sampler);
+--- a/src/freedreno/ir3/ir3_shader.h
++++ b/src/freedreno/ir3/ir3_shader.h
+@@ -1316,7 +1316,7 @@
+ {
+    for (unsigned j = 0; j < util_last_bit(compmask); j++) {
+       uint8_t comploc = loc + j;
+-      l->varmask[comploc / 32] |= 1 << (comploc % 32);
++      l->varmask[comploc / 32] |= 1u << (comploc % 32);
+    }
+ 
+    l->max_loc = MAX2(l->max_loc, loc + util_last_bit(compmask));
+--- a/src/freedreno/ir3/ir3.c
++++ b/src/freedreno/ir3/ir3.c
+@@ -1182,6 +1182,8 @@
+     * destination.
+     */
+    assert(non_undef_src != -1);
++   if (non_undef_src < 0)
++      return NULL;
+    unsigned flags = dest_flags(arr[non_undef_src]);
+ 
+    /* If any of the sources are themselves collects, flatten their sources into
+--- a/src/freedreno/ir3/ir3_nir_lower_tex_prefetch.c
++++ b/src/freedreno/ir3/ir3_nir_lower_tex_prefetch.c
+@@ -151,7 +151,7 @@
+       assert(!has_src(tex, nir_tex_src_texture_offset));
+       assert(!has_src(tex, nir_tex_src_sampler_offset));
+ 
+-      return (tex->texture_index <= 0x1f) && (tex->sampler_index <= 0xf);
++      return (tex->texture_index < 8) && (tex->sampler_index < 8);
+    }
+ }
+ 
